@@ -211,10 +211,10 @@ function fitViewportWide(want: boolean) {
         fit.capped.clear();
         return;
     }
-    // already on: the layout may have changed (a resize, a palette docked elsewhere)
-    if (fit.on) { later([document.body]); return; }
     // no <body> yet (document start): pushPageAside calls again once it's parsed
     if (!document.body) return;
+    // already on: the layout may have changed (a resize, a palette docked elsewhere)
+    if (fit.on) { later([document.body]); return; }
     fit.on = true;
     fit.observer = new MutationObserver((records) =>
         later(records.flatMap((r) => [...r.addedNodes].filter((n): n is Element => n instanceof Element))));
