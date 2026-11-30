@@ -3,6 +3,7 @@ import { useSnapshot } from "valtio";
 import { PaletteFrame } from "../shared/ui/dock";
 import { type Directory, learnPathTemplates, mergeHints } from "../domain/entities";
 import { trackHistory } from "../domain/history";
+import { withoutHoles } from "../domain/log";
 import type { LoggedRequest, PageClick, PageNavigation, PageState, Pause, SiteState, TransactionSource } from "../domain/types";
 import { livePlugins } from "../plugin";
 import { pageState as page, palette, pluginSwitches, prefs, store } from "../state";
@@ -36,7 +37,8 @@ type View = { kind: "list" } | { kind: "rule"; draft: Draft } | { kind: "pause";
 
 export function InterceptorPalette({ site, transactions, download, origin }: InterceptorPaletteProps) {
     const { open } = useSnapshot(palette);
-    const { directory, entities: fromResponses, log, pauseFlash = 0 } = useSnapshot(page) as PageState;
+    const { directory, entities: fromResponses, log: rawLog, pauseFlash = 0 } = useSnapshot(page) as PageState;
+    const log = withoutHoles(rawLog);
     const [flashing, setFlashing] = useState(0);
     const seenFlash = useRef(pauseFlash);
     useEffect(() => {

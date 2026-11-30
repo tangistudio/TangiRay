@@ -147,6 +147,9 @@ function pushPageAside(ctx: TangiTweak.RunCtx, name: string, modal: { open: bool
         // a page that sets `html { width: 100% }` would only shift for a left margin, and overflow a right one
         if (taken) style.setProperty("width", `calc(100% - ${taken}px)`, "important");
         else style.removeProperty("width");
+        // for pages that size themselves from the viewport in JS: TangiRay's site patch narrows it by this (its site/viewport-inset.ts)
+        if (taken) document.documentElement.setAttribute("data-wt-dock-inset", String(taken));
+        else document.documentElement.removeAttribute("data-wt-dock-inset");
         fitViewportWide(taken > 0);
     };
     const update = () => {

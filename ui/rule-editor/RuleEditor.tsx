@@ -7,6 +7,7 @@ import { runShortcut } from "../../shared/ui/dead-keys";
 import { selectionIn } from "../../shared/ui/shadow-root";
 import { newId } from "../../shared/util/id";
 import { describeAction, describeFilter, matches, urlPatternError } from "../../domain/filter";
+import { withoutHoles } from "../../domain/log";
 import { ruleSchema } from "../../domain/rule-schema";
 import { parseRuleJson, type RuleFields, ruleToJson } from "../../domain/rules-io";
 import type { EditorPrefs, PageState, Rule } from "../../domain/types";
@@ -41,7 +42,7 @@ export function RuleEditor({ initial, store, page, prefs, onDone }: { initial: D
     // switching to the GUI would change the rule: asked once, the next switch goes ahead
     const [confirmLossy, setConfirmLossy] = useState(false);
     const update = (patch: Partial<Draft>) => setD((prev) => ({ ...prev, ...patch }));
-    const { log } = useSnapshot(page) as PageState;
+    const log = withoutHoles((useSnapshot(page) as PageState).log);
     const { rules: allRules } = useSnapshot(store) as { rules: Rule[] };
     // completion examples: what the page requested and the rules were made from
     const schema = useMemo(() => {

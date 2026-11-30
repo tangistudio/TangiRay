@@ -6,6 +6,7 @@ import { type Entity, MAX_RESPONSE_ENTITIES } from "./domain/entities";
 import type { SiteEvent, SiteState, TransactionSource } from "./domain/types";
 import { downloadFile } from "./page/downloads";
 import { callFrame, serveFrameCalls } from "./page/frame-calls";
+import { postFrameEvents, takeFrameEvents } from "./page/frame-events";
 import { newId } from "./shared/util/id";
 import { appliesTo, type InterceptorPlugin, livePlugins, setPalettePlugins } from "./plugin";
 import { installSitePatches } from "./site/fetch-xhr-patch";
@@ -32,14 +33,17 @@ export type SitePatchHandle = TangiTweak.Remote<ReturnType<typeof installSitePat
 
 /**
  * `tweak.onPage` body (document_start): the patch reports requests and responses; this page's log keeps them.
- * In an iframe, its requests are tagged with the frame, and the frame answers the palette's reads of its journal.
+ * The top frame writes the log, its own events and its iframes'; an iframe posts its events to it (see
+ * ../page/frame-events.ts), its requests tagged with the frame, and answers the palette's reads of its journal.
  */
 export async function recordRequests(ctx: TangiTweak.PageCtx, sitePatch: SitePatchHandle) {
     const frame = window === window.top ? undefined : ctx.once("api-interceptor-frame", newId);
     if (frame) serveFrameCalls(ctx, frame, sitePatch);
+    else takeFrameEvents(ctx, recordSiteEvents);
     const tag = (events: readonly SiteEvent[]) => (frame ? events.map((e) => (e.kind === "request" ? { ...e, request: { ...e.request, frame } } : e)) : events);
+    const record = frame ? postFrameEvents : recordSiteEvents;
     try {
-        for await (const events of ctx.each(sitePatch.nextEvents)) recordSiteEvents(tag(events));
+        for await (const events of ctx.each(sitePatch.nextEvents)) record(tag(events));
     } catch (e) {
         // frames whose CSP blocks eval (e.g. Stripe's iframes) run onSite in the isolated world, where the patch
         // can't reach the page's fetch/XHR and doesn't run: there is nothing to record there

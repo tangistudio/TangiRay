@@ -16,6 +16,19 @@ export const MAX_HIDDEN_KEPT = 200;
 export const FOLD_MIN = 3;
 export const foldKeyOf = (e: Pick<LoggedRequest, "method" | "url" | "body">) => `${e.method} ${e.url}\n${e.body ?? ""}`;
 
+// The log (and its navigations and clicks) is in a tab store: only the top frame writes it (iframes post
+// their events to it: ../page/frame-events.ts), but another context's edit (a script save's overlapping
+// run, a log saved before) can still merge, by index, into an array with a hole, synced as null.
+
+/** `list` without holes: the same array when it has none. */
+export const withoutHoles = <T>(list: readonly (T | null | undefined)[]): readonly T[] =>
+    (list.some((e) => e == null) ? list.filter((e): e is T => e != null) : list) as readonly T[];
+
+/** Drops `list`'s holes, in place. */
+export function dropHoles(list: unknown[] | undefined) {
+    if (list) for (let i = list.length - 1; i >= 0; i--) if (list[i] == null) list.splice(i, 1);
+}
+
 /** The group a request folds into: the rule's, or the alike requests' (see foldKeyOf). */
 export type FoldKeyOf = (e: LoggedRequest) => string;
 // alike requests' keys start with the method: never this

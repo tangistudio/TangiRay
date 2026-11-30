@@ -1,7 +1,7 @@
 import { tweak } from "tangitweak";
 import { subscribe } from "valtio";
 import { matches } from "./domain/filter";
-import { foldKeyer, MAX_LOG, trimLog } from "./domain/log";
+import { dropHoles, foldKeyer, MAX_LOG, trimLog } from "./domain/log";
 import { type Directory, EMPTY_DIRECTORY, MAX_RESPONSE_ENTITIES } from "./domain/entities";
 import { type EditorPrefs, isListAction, type PageState, type RuleStore, type SiteEvent, type SiteRule, type SiteState } from "./domain/types";
 import type { InterceptorPlugin } from "./plugin";
@@ -62,6 +62,7 @@ export function mirrorSiteRules(ctx: TangiTweak.RunCtx, siteState: SiteState, pl
 /** Adds what the page's fetch/XHR patch reported to this page's log: requests, their changes and responses, entities. */
 export function recordSiteEvents(events: readonly SiteEvent[]) {
     const { log } = pageState;
+    for (const list of [log, pageState.navigations, pageState.clicks]) dropHoles(list);
     for (const event of events) {
         if (event.kind === "request") {
             log.push({ ...event.request, seq: ++pageState.seq });

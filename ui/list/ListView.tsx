@@ -7,7 +7,7 @@ import { docks, DockSwitch } from "../../shared/ui/dock";
 import { matchesWordStarts, tokenWords } from "../../shared/search/word-starts";
 import { entityNames } from "../../domain/entities";
 import { describeAction, describeFilter, matches } from "../../domain/filter";
-import { foldKeyer, foldRuleId } from "../../domain/log";
+import { foldKeyer, foldRuleId, withoutHoles } from "../../domain/log";
 import { type EditorPrefs, isListAction, type ListTab, type LoggedRequest, type PageClick, type PageNavigation, type PageState, type Pause, type Rule, type RuleStore, type SiteState, type TransactionSource } from "../../domain/types";
 import { addFolder, allFolders, deleteFolder, type FolderNode, folderName, folderTree, isWithin, joinFolder, moveFolder, moveFolderInto, moveRule, newFolderPath, parentFolder, rulesWithin } from "../../domain/folders";
 import { buildHar } from "../../export/har";
@@ -58,7 +58,9 @@ export function ListView({ open, behind = false, prefs, store, page, site, trans
 }) {
     const snap = useSnapshot(store) as RuleStore;
     const { rules } = snap;
-    const { log: liveLog, navigations: liveNavigations = [], clicks: liveClicks = [], hideHits } = useSnapshot(page) as PageState;
+    const pageSnap = useSnapshot(page) as PageState;
+    const { hideHits } = pageSnap;
+    const liveLog = withoutHoles(pageSnap.log), liveNavigations = withoutHoles(pageSnap.navigations ?? []), liveClicks = withoutHoles(pageSnap.clicks ?? []);
     const log = frozenLog?.log ?? liveLog;
     const navigations = frozenLog?.navigations ?? liveNavigations;
     const clicks = frozenLog?.clicks ?? liveClicks;

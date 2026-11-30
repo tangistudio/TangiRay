@@ -10,6 +10,7 @@ import { recordClicks } from "./clicks";
 import { patchNavigation } from "./navigation";
 import { MAX_PAUSED_BODY, waitForDecision } from "./pauses";
 import { SiteEvents } from "./site-events";
+import { insetViewportForDock } from "./viewport-inset";
 
 // -------------------------------------------------------------------------------------------------
 // SITE PATCH
@@ -102,7 +103,10 @@ export function installSitePatches(ctx: TangiTweak.SiteCtx, site: SiteState, plu
     const journal = ctx.once("api-interceptor-journal", () => new Journal());
     const events = ctx.once("api-interceptor-events", () => new SiteEvents());
     const checkNavigation = window === window.top ? patchNavigation(ctx, events) : undefined;
-    if (window === window.top) recordClicks(ctx, site, events);
+    if (window === window.top) {
+        recordClicks(ctx, site, events);
+        ctx.once("api-interceptor-viewport-inset", insetViewportForDock);
+    }
     const parts = new Map<string, SitePart>();
     // a plugin switched off in ⋯ → Plugins: its part still starts (the switch isn't known this early), but nothing it reports or answers counts
     const isOff = (id: string) => site.pluginsOff?.includes(id) === true;
