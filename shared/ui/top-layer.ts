@@ -128,18 +128,34 @@ function keepPageBehind(ctx: TangiTweak.RunCtx, name: string, modal: { open: boo
 type Push = { side: "left" | "right"; width: number };
 
 /**
+ * Every docked palette's push, by run, as JSON on `<html>`. Scripts run in isolated worlds of their
+ * own (no globals shared), so the page's DOM is where they meet: each one applies them all.
+ */
+const PUSHES_ATTR = "data-wt-dock-pushes";
+/** Marks the elements one of the scripts capped to their container (see `fitViewportWide`), so no other caps them again. */
+const CAPPED_ATTR = "data-wt-dock-capped";
+
+function readPushes(): Record<string, Push> {
+    try {
+        return JSON.parse(document.documentElement.getAttribute(PUSHES_ATTR) ?? "{}") as Record<string, Push>;
+    } catch {
+        return {};
+    }
+}
+
+/**
  * While `push()` gives a side, the page makes room for the palette docked there: `<html>` gets a
- * margin on that side (the widest of the palettes docked there, of all runs and scripts), and is
+ * margin on that side (the widest of the palettes docked there, of all runs and scripts: `PUSHES_ATTR`), and is
  * that much narrower. Elements the page fixes to the viewport stay where they are, under the panel.
  */
 function pushPageAside(ctx: TangiTweak.RunCtx, name: string, modal: { open: boolean }, push: () => Push | null) {
-    const pushes: Map<string, Push> = ((globalThis as any).__wtDockPushes ??= new Map());
     const key = `${name}#${Math.random().toString(36).slice(2, 8)}`;
     const apply = () => {
+        const pushes = Object.values(readPushes());
         const style = document.documentElement.style;
         let taken = 0;
         for (const side of ["left", "right"] as const) {
-            const width = Math.max(0, ...[...pushes.values()].filter((p) => p.side === side).map((p) => p.width));
+            const width = Math.max(0, ...pushes.filter((p) => p.side === side).map((p) => p.width));
             if (width) style.setProperty(`margin-${side}`, `${width}px`, "important");
             else style.removeProperty(`margin-${side}`);
             taken += width;
@@ -152,23 +168,27 @@ function pushPageAside(ctx: TangiTweak.RunCtx, name: string, modal: { open: bool
         else document.documentElement.removeAttribute("data-wt-dock-inset");
         fitViewportWide(taken > 0);
     };
-    const update = () => {
-        const p = push();
-        if (p) pushes.set(key, p); else pushes.delete(key);
+    const setPush = (p: Push | null) => {
+        const all = readPushes();
+        if (p) all[key] = p; else delete all[key];
+        const root = document.documentElement;
+        if (Object.keys(all).length) root.setAttribute(PUSHES_ATTR, JSON.stringify(all)); else root.removeAttribute(PUSHES_ATTR);
         apply();
     };
+    const update = () => setPush(push());
     update();
     if (!document.body) document.addEventListener("DOMContentLoaded", update, { once: true, signal: ctx.signal });
     onChange(ctx, modal, update);
     window.addEventListener("resize", update, { signal: ctx.signal });
-    ctx.signal.addEventListener("abort", () => { pushes.delete(key); apply(); });
+    ctx.signal.addEventListener("abort", () => setPush(null));
 }
 
 /**
  * While on (a palette docked), elements sized by the viewport (`width: 100vw`, or the window's width
  * set from JS), which no margin on `<html>` narrows, are capped to their container
  * (`max-width: 100%`), the page's new ones too, as it changes. Off, they get their own `max-width`
- * back. One for the page: its state outlives the runs of a save.
+ * back. One per script's world: its state outlives the runs of a save; what another script capped
+ * (`CAPPED_ATTR`) it leaves alone.
  */
 function fitViewportWide(want: boolean) {
     const fit: {
@@ -187,11 +207,12 @@ function fitViewportWide(want: boolean) {
         const roots = fit.pending.has(document.body) ? [document.body] : [...fit.pending].filter((el) => el.isConnected);
         fit.pending.clear();
         const wide = roots.flatMap((root) => [root, ...root.querySelectorAll("*")])
-            .filter((el): el is HTMLElement => el instanceof HTMLElement && el !== document.body && !fit.capped.has(el)
+            .filter((el): el is HTMLElement => el instanceof HTMLElement && el !== document.body && !fit.capped.has(el) && !el.hasAttribute(CAPPED_ATTR)
                 && Math.abs(el.getBoundingClientRect().width - window.innerWidth) <= 1);
         for (const el of wide) {
             if (getComputedStyle(el).position === "fixed") continue;
             fit.capped.set(el, el.style.getPropertyValue("max-width"));
+            el.setAttribute(CAPPED_ATTR, "");
             el.style.setProperty("max-width", "100%", "important");
         }
     };
@@ -210,6 +231,7 @@ function fitViewportWide(want: boolean) {
         fit.pending.clear();
         for (const [el, before] of fit.capped) {
             if (before) el.style.setProperty("max-width", before); else el.style.removeProperty("max-width");
+            el.removeAttribute(CAPPED_ATTR);
         }
         fit.capped.clear();
         return;
