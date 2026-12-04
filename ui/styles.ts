@@ -19,7 +19,8 @@ export const INTERCEPTOR_PALETTE_CSS = THEME_CSS + ENTITY_CSS + COMBOBOX_CSS + H
 .aip-root { position: relative; width: min(1400px, 96vw); height: 80vh; display: flex; flex-direction: column; background: var(--wt-surface); color: var(--wt-text); border-radius: 12px; box-shadow: 0 16px 48px rgba(0,0,0,.35); overflow: hidden; }
 /* the list behind an editor: laid out at its size (so it keeps its scroll), but not seen nor reachable */
 .aip-root.aip-behind { position: absolute; top: 0; visibility: hidden; pointer-events: none; }
-[data-wt-dock] > .aip-root.aip-behind { width: var(--wt-dock-width); height: 100vh; }
+[data-wt-dock="left"] > .aip-root.aip-behind, [data-wt-dock="right"] > .aip-root.aip-behind { width: var(--wt-dock-width); height: 100vh; }
+[data-wt-dock="bottom"] > .aip-root.aip-behind { top: auto; bottom: 0; width: 100vw; height: var(--wt-dock-height); }
 .aip-flash-a > .aip-root::after, .aip-flash-b > .aip-root::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 20; box-shadow: inset 0 0 0 3px var(--wt-yellow-strong), inset 0 0 28px color-mix(in srgb, var(--wt-yellow-strong) 40%, transparent); background: color-mix(in srgb, var(--wt-yellow-strong) 14%, transparent); }
 .aip-flash-a > .aip-root::after { animation: aip-flash-a 650ms ease-out both; }
 .aip-flash-b > .aip-root::after { animation: aip-flash-b 650ms ease-out both; }

@@ -1,6 +1,6 @@
 import { createElement, Fragment } from "react";
 import { subscribe } from "valtio";
-import { dockSide, docks, dockWidth } from "./dock";
+import { dockHeight, dockSide, docks, dockWidth } from "./dock";
 import { focusModal } from "./modal-focus";
 
 // -------------------------------------------------------------------------------------------------
@@ -69,7 +69,12 @@ export function mountOnTop(ctx: TangiTweak.PageCtx, name: string, modal: { open:
     for (const type of ["keydown", "keyup", "keypress"]) host.addEventListener(type, (e) => e.stopPropagation(), { signal: ctx.signal });
 
     keepPageBehind(ctx, name, modal, () => modal.open && !docked(), focus);
-    pushPageAside(ctx, name, modal, () => (docked() ? { side: dockSide(name) as "left" | "right", width: dockWidth(name) } : null));
+    pushPageAside(ctx, name, modal, () => {
+        if (!docked()) return null;
+        const side = dockSide(name);
+        if (side === "bottom") return { side, height: dockHeight(name) };
+        return { side: side as "left" | "right", width: dockWidth(name) };
+    });
 }
 
 /** The host named `name`, made or taken over from the run of the previous save; removed when no run has it. */
@@ -125,7 +130,7 @@ function keepPageBehind(ctx: TangiTweak.RunCtx, name: string, modal: { open: boo
     }, { capture: true, signal: ctx.signal });
 }
 
-type Push = { side: "left" | "right"; width: number };
+type Push = { side: "left" | "right"; width: number } | { side: "bottom"; height: number };
 
 /**
  * Every docked palette's push, by run, as JSON on `<html>`. Scripts run in isolated worlds of their
@@ -134,6 +139,8 @@ type Push = { side: "left" | "right"; width: number };
 const PUSHES_ATTR = "data-wt-dock-pushes";
 /** Marks the elements one of the scripts capped to their container (see `fitViewportWide`), so no other caps them again. */
 const CAPPED_ATTR = "data-wt-dock-capped";
+/** Marks the elements one of the scripts capped to the shrunk viewport height (see `fitViewportTall`). */
+const CAPPED_Y_ATTR = "data-wt-dock-capped-y";
 
 function readPushes(): Record<string, Push> {
     try {
@@ -145,28 +152,62 @@ function readPushes(): Record<string, Push> {
 
 /**
  * While `push()` gives a side, the page makes room for the palette docked there: `<html>` gets a
- * margin on that side (the widest of the palettes docked there, of all runs and scripts: `PUSHES_ATTR`), and is
- * that much narrower. Elements the page fixes to the viewport stay where they are, under the panel.
+ * margin on left/right (the widest of the palettes docked there) and shrinks vertically for
+ * bottom-docked palettes (the tallest, with `<body>` scrolling above it), of all runs and scripts
+ * (`PUSHES_ATTR`). Elements the page fixes to the viewport stay where they are, under the panel.
  */
 function pushPageAside(ctx: TangiTweak.RunCtx, name: string, modal: { open: boolean }, push: () => Push | null) {
     const key = `${name}#${Math.random().toString(36).slice(2, 8)}`;
     const apply = () => {
         const pushes = Object.values(readPushes());
-        const style = document.documentElement.style;
+        const root = document.documentElement;
+        const style = root.style;
         let taken = 0;
         for (const side of ["left", "right"] as const) {
-            const width = Math.max(0, ...pushes.filter((p) => p.side === side).map((p) => p.width));
+            const width = Math.max(0, ...pushes.filter((p): p is { side: "left" | "right"; width: number } => p.side === side).map((p) => p.width));
             if (width) style.setProperty(`margin-${side}`, `${width}px`, "important");
             else style.removeProperty(`margin-${side}`);
             taken += width;
         }
+        const bottom = Math.max(0, ...pushes.filter((p): p is { side: "bottom"; height: number } => p.side === "bottom").map((p) => p.height));
+        const wasBottom = root.hasAttribute("data-wt-dock-inset-y");
+        if (bottom) {
+            const scrollY = !wasBottom ? window.scrollY : 0;
+            style.setProperty("--wt-dock-bottom", `${bottom}px`);
+            style.setProperty("height", `calc(100vh - ${bottom}px)`, "important");
+            style.setProperty("overflow", "hidden", "important");
+            const body = document.body;
+            if (body) {
+                const cs = getComputedStyle(body);
+                const my = (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
+                body.style.setProperty("height", my ? `calc(100% - ${my}px)` : "100%", "important");
+                body.style.setProperty("box-sizing", "border-box", "important");
+                body.style.setProperty("overflow", "auto", "important");
+                if (scrollY) body.scrollTop = scrollY;
+            }
+        } else if (wasBottom) {
+            const body = document.body;
+            const scrollY = body?.scrollTop ?? 0;
+            style.removeProperty("--wt-dock-bottom");
+            style.removeProperty("height");
+            style.removeProperty("overflow");
+            if (body) {
+                body.style.removeProperty("height");
+                body.style.removeProperty("box-sizing");
+                body.style.removeProperty("overflow");
+            }
+            if (scrollY) window.scrollTo(window.scrollX, scrollY);
+        }
         // a page that sets `html { width: 100% }` would only shift for a left margin, and overflow a right one
         if (taken) style.setProperty("width", `calc(100% - ${taken}px)`, "important");
         else style.removeProperty("width");
-        // for pages that size themselves from the viewport in JS: TangiRay's site patch narrows it by this (its site/viewport-inset.ts)
-        if (taken) document.documentElement.setAttribute("data-wt-dock-inset", String(taken));
-        else document.documentElement.removeAttribute("data-wt-dock-inset");
+        // for pages that size themselves from the viewport in JS: TangiRay's site patch shrinks it by these (its site/viewport-inset.ts)
+        if (taken) root.setAttribute("data-wt-dock-inset", String(taken));
+        else root.removeAttribute("data-wt-dock-inset");
+        if (bottom) root.setAttribute("data-wt-dock-inset-y", String(bottom));
+        else root.removeAttribute("data-wt-dock-inset-y");
         fitViewportWide(taken > 0);
+        fitViewportTall(bottom > 0);
     };
     const setPush = (p: Push | null) => {
         const all = readPushes();
@@ -239,6 +280,74 @@ function fitViewportWide(want: boolean) {
     // no <body> yet (document start): pushPageAside calls again once it's parsed
     if (!document.body) return;
     // already on: the layout may have changed (a resize, a palette docked elsewhere)
+    if (fit.on) { later([document.body]); return; }
+    fit.on = true;
+    fit.observer = new MutationObserver((records) =>
+        later(records.flatMap((r) => [...r.addedNodes].filter((n): n is Element => n instanceof Element))));
+    fit.observer.observe(document.body, { childList: true, subtree: true });
+    fit.pending.add(document.body);
+    scan();
+}
+
+/**
+ * Vertical counterpart to {@link fitViewportWide}: while a palette is docked to the bottom,
+ * elements sized to the full viewport height (`height: 100vh` / `min-height: 100vh`) are capped to
+ * `calc(100vh - var(--wt-dock-bottom))` so they fit above the panel.
+ */
+function fitViewportTall(want: boolean) {
+    const fit: {
+        on: boolean;
+        capped: Map<HTMLElement, { maxHeight: string; minHeight: string }>;
+        pending: Set<Element>;
+        timer: number;
+        observer: MutationObserver | null;
+    } = ((globalThis as any).__wtDockFitY ??= { on: false, capped: new Map(), pending: new Set(), timer: 0, observer: null });
+
+    const scan = () => {
+        fit.timer = 0;
+        if (!fit.on) return;
+        for (const el of fit.capped.keys()) if (!el.isConnected) fit.capped.delete(el);
+        const roots = fit.pending.has(document.body) ? [document.body] : [...fit.pending].filter((el) => el.isConnected);
+        fit.pending.clear();
+        const tall = roots.flatMap((root) => [root, ...root.querySelectorAll("*")])
+            .filter((el): el is HTMLElement => el instanceof HTMLElement && el !== document.body && !fit.capped.has(el) && !el.hasAttribute(CAPPED_Y_ATTR)
+                && Math.abs(el.getBoundingClientRect().height - window.innerHeight) <= 1);
+        for (const el of tall) {
+            const cs = getComputedStyle(el);
+            if (cs.position === "fixed") continue;
+            fit.capped.set(el, {
+                maxHeight: el.style.getPropertyValue("max-height"),
+                minHeight: el.style.getPropertyValue("min-height"),
+            });
+            el.setAttribute(CAPPED_Y_ATTR, "");
+            const minTall = parseFloat(cs.minHeight) >= window.innerHeight - 1;
+            if (minTall) el.style.setProperty("min-height", "calc(100vh - var(--wt-dock-bottom))", "important");
+            if (!minTall || cs.overflowY !== "visible") el.style.setProperty("max-height", "calc(100vh - var(--wt-dock-bottom))", "important");
+        }
+    };
+    const later = (roots: Iterable<Element>) => {
+        for (const el of roots) fit.pending.add(el);
+        if (!fit.timer && fit.pending.size) fit.timer = window.setTimeout(scan, 200);
+    };
+
+    if (!want) {
+        if (!fit.on) return;
+        fit.on = false;
+        fit.observer?.disconnect();
+        fit.observer = null;
+        clearTimeout(fit.timer);
+        fit.timer = 0;
+        fit.pending.clear();
+        for (const [el, before] of fit.capped) {
+            if (before.maxHeight) el.style.setProperty("max-height", before.maxHeight); else el.style.removeProperty("max-height");
+            if (before.minHeight) el.style.setProperty("min-height", before.minHeight); else el.style.removeProperty("min-height");
+            el.removeAttribute(CAPPED_Y_ATTR);
+        }
+        fit.capped.clear();
+        return;
+    }
+    // no <body> yet (document start): pushPageAside calls again once it's parsed
+    if (!document.body) return;
     if (fit.on) { later([document.body]); return; }
     fit.on = true;
     fit.observer = new MutationObserver((records) =>

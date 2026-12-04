@@ -109,8 +109,9 @@ export function ListView({ open, behind = false, prefs, store, page, site, trans
     // FOLDERS: a search shows the folders holding what it found, unfolded
     const prefsSnap = useSnapshot(prefs);
     const pathOnly = prefsSnap.hideUrlQuery === true;
-    // the details panel: beside the list, or below it in a docked palette (narrow), each its own size
-    const stacked = (useSnapshot(docks).sides["api-interceptor"] ?? "center") !== "center";
+    // the details panel: beside the list, or below it in a side-docked palette (narrow), each its own size
+    const dock = useSnapshot(docks).sides["api-interceptor"] ?? "center";
+    const stacked = dock === "left" || dock === "right";
     const sizeKey = stacked ? "dockedDetailsSize" : "detailsSize";
     const [dragSize, setDragSize] = useState<number | null>(null);
     const detailsSize = dragSize ?? prefsSnap[sizeKey] ?? 0.45;
