@@ -7,7 +7,7 @@ import type { LoggedRequest, Rule } from "./types";
 // -------------------------------------------------------------------------------------------------
 
 /** Requests kept per page, counting a folded group as one and hidden requests not at all. */
-export const MAX_LOG = 200;
+export const MAX_LOG = 500;
 /** Kept besides: the newest requests of each folded group, and the newest hidden ones. */
 export const MAX_FOLDED_KEPT = 20;
 export const MAX_HIDDEN_KEPT = 200;
@@ -71,3 +71,19 @@ export function trimLog(log: LoggedRequest[], isHidden: (e: LoggedRequest) => bo
     }
 }
 export const MAX_LOGGED_BODY = 1000;
+
+/** The log's JSON kept: its tab store holds at most 1 MB, with the navigations and clicks, and grows between trims. */
+export const MAX_LOG_BYTES = 600 * 1024;
+
+/** Drops the oldest requests past MAX_LOG_BYTES of JSON, in place, keeping at least the newest one. */
+export function trimLogBytes(log: LoggedRequest[], max = MAX_LOG_BYTES) {
+    let bytes = 0;
+    for (let i = log.length - 1; i >= 0; i--) {
+        bytes += JSON.stringify(log[i]).length + 1;
+        if (bytes > max) { log.splice(0, i + 1 === log.length ? i : i + 1); return; }
+    }
+}
+
+/** A request's headers for the log: long values (cookies, tokens) cut to MAX_LOGGED_BODY. */
+export const loggedHeaders = (headers: Record<string, string>): Record<string, string> =>
+    Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, v.length > MAX_LOGGED_BODY ? v.slice(0, MAX_LOGGED_BODY) + "…" : v]));

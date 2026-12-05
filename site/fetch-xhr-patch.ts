@@ -2,7 +2,7 @@ import { tweak } from "tangitweak";
 import { sleep } from "../shared/util/async";
 import { newId } from "../shared/util/id";
 import { matches } from "../domain/filter";
-import { MAX_LOGGED_BODY } from "../domain/log";
+import { loggedHeaders, MAX_LOGGED_BODY } from "../domain/log";
 import type { Action, MockResponse, Pause, RequestDecision, RequestEdit, ResponseDecision, SiteRule, SiteState } from "../domain/types";
 import { appliesTo, type InterceptorPlugin, type SitePart } from "../plugin";
 import { Journal, parseHeaderLines, type Transaction } from "./journal";
@@ -145,7 +145,7 @@ class RequestLog {
     /** Logs a request starting; returns its log id. */
     request(method: string, url: string, headers: Record<string, string>, body: string | undefined, ruleIds: string[]): { id: string; startedAt: number } {
         this.checkNavigation?.();
-        const entry = { id: newId(), method: method.toUpperCase(), url, headers, body: body?.slice(0, MAX_LOGGED_BODY), startedAt: Date.now(), ruleIds };
+        const entry = { id: newId(), method: method.toUpperCase(), url, headers: loggedHeaders(headers), body: body?.slice(0, MAX_LOGGED_BODY), startedAt: Date.now(), ruleIds };
         this.events.emit({ kind: "request", request: entry });
         return entry;
     }

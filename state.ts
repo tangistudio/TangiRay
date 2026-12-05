@@ -1,9 +1,9 @@
 import { tweak } from "tangitweak";
 import { subscribe } from "valtio";
 import { matches } from "./domain/filter";
-import { dropHoles, foldKeyer, MAX_LOG, trimLog } from "./domain/log";
+import { dropHoles, foldKeyer, MAX_LOG, trimLog, trimLogBytes } from "./domain/log";
 import { type Directory, EMPTY_DIRECTORY, MAX_RESPONSE_ENTITIES } from "./domain/entities";
-import { type EditorPrefs, isListAction, type PageState, type RuleStore, type SiteEvent, type SiteRule, type SiteState } from "./domain/types";
+import { type EditorPrefs, isListAction, type PageEntities, type PageState, type RuleStore, type SiteEvent, type SiteRule, type SiteState } from "./domain/types";
 import type { InterceptorPlugin } from "./plugin";
 
 // -------------------------------------------------------------------------------------------------
@@ -19,12 +19,15 @@ export const prefs = tweak.globalStore<EditorPrefs>("api-interceptor-prefs", { r
 export const pluginSwitches = tweak.globalStore<{ off: string[] }>("api-interceptor-plugins", { off: [] });
 export const palette = tweak.tabStore<{ open: boolean; openedByPause?: boolean }>({ open: false });
 export const pageState = tweak.tabStore<PageState>({
-    directory: EMPTY_DIRECTORY as Directory,
     seq: 0,
     log: [],
     navigations: [],
     clicks: [],
     hideHits: {},
+});
+// declared after the others: an unnamed store's id is its place in the file
+export const pageEntities = tweak.tabStore<PageEntities>({
+    directory: EMPTY_DIRECTORY as Directory,
     entities: {},
 });
 
@@ -62,6 +65,8 @@ export function mirrorSiteRules(ctx: TangiTweak.RunCtx, siteState: SiteState, pl
 /** Adds what the page's fetch/XHR patch reported to this page's log: requests, their changes and responses, entities. */
 export function recordSiteEvents(events: readonly SiteEvent[]) {
     const { log } = pageState;
+    // a page logged before the entities moved to their own store: drop them from this one
+    if ("entities" in pageState) { delete (pageState as Partial<PageEntities>).entities; delete (pageState as Partial<PageEntities>).directory; }
     for (const list of [log, pageState.navigations, pageState.clicks]) dropHoles(list);
     for (const event of events) {
         if (event.kind === "request") {
@@ -73,10 +78,13 @@ export function recordSiteEvents(events: readonly SiteEvent[]) {
                 else if (rule) rule.hits++;
             }
             // trimming reads the whole log: every few requests is enough
-            if (log.length > MAX_LOG && pageState.seq % 10 === 0) {
-                const hideFilters = store.rules.filter((r) => r.enabled && r.action.type === "hide").map((r) => r.filter);
-                const foldRules = store.rules.filter((r) => r.enabled && r.action.type === "fold");
-                trimLog(log, (e) => hideFilters.some((f) => matches(f, e.method, e.url, e.body)), foldKeyer(foldRules), prefs.foldSimilarRequests !== false);
+            if (pageState.seq % 10 === 0) {
+                if (log.length > MAX_LOG) {
+                    const hideFilters = store.rules.filter((r) => r.enabled && r.action.type === "hide").map((r) => r.filter);
+                    const foldRules = store.rules.filter((r) => r.enabled && r.action.type === "fold");
+                    trimLog(log, (e) => hideFilters.some((f) => matches(f, e.method, e.url, e.body)), foldKeyer(foldRules), prefs.foldSimilarRequests !== false);
+                }
+                trimLogBytes(log);
             }
         } else if (event.kind === "update") {
             const entry = log.findLast((e) => e.id === event.id);
@@ -93,11 +101,11 @@ export function recordSiteEvents(events: readonly SiteEvent[]) {
             if (clicks.length > MAX_LOG) clicks.splice(0, clicks.length - MAX_LOG);
         } else {
             for (const [key, entity] of Object.entries(event.entities).slice(0, MAX_RESPONSE_ENTITIES)) {
-                if (key in pageState.entities) delete pageState.entities[key];
-                pageState.entities[key] = entity;
+                if (key in pageEntities.entities) delete pageEntities.entities[key];
+                pageEntities.entities[key] = entity;
             }
-            const overflow = Object.keys(pageState.entities).length - MAX_RESPONSE_ENTITIES;
-            if (overflow > 0) for (const key of Object.keys(pageState.entities).slice(0, overflow)) delete pageState.entities[key];
+            const overflow = Object.keys(pageEntities.entities).length - MAX_RESPONSE_ENTITIES;
+            if (overflow > 0) for (const key of Object.keys(pageEntities.entities).slice(0, overflow)) delete pageEntities.entities[key];
         }
     }
 }

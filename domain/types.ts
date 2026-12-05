@@ -133,8 +133,6 @@ export interface SiteState {
 export interface PageState {
     /** incremented when a pause arrives while the palette is already open, to flash it */
     pauseFlash?: number;
-    /** entities the plugins read from the page (e.g. from its state), for the capsules (refreshed when the palette opens) */
-    directory: Directory;
     seq: number;
     log: LoggedRequest[];
     navigations?: PageNavigation[];
@@ -142,6 +140,11 @@ export interface PageState {
     timelineOrder?: number;
     /** hits of hide and favourite rules on this page (other rules count theirs in Rule.hits) */
     hideHits: Record<string, number>;
+}
+/** A page's entities, for the capsules: in their own tab store, as each store holds at most 1 MB. */
+export interface PageEntities {
+    /** entities the plugins read from the page (e.g. from its state) (refreshed when the palette opens) */
+    directory: Directory;
     /** entities picked up from API responses, by every key they're indexed under */
     entities: Record<string, Entity>;
 }

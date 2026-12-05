@@ -10,7 +10,7 @@ import { postFrameEvents, takeFrameEvents } from "./page/frame-events";
 import { newId } from "./shared/util/id";
 import { appliesTo, type InterceptorPlugin, livePlugins, setPalettePlugins } from "./plugin";
 import { installSitePatches } from "./site/fetch-xhr-patch";
-import { mirrorSiteRules, pageState, palette, pluginSwitches, recordSiteEvents } from "./state";
+import { mirrorSiteRules, pageEntities, pageState, palette, pluginSwitches, recordSiteEvents } from "./state";
 import { InterceptorPalette } from "./ui/InterceptorPalette";
 import { INTERCEPTOR_PALETTE_CSS } from "./ui/styles";
 
@@ -74,11 +74,11 @@ export function interceptorPalette(ctx: TangiTweak.PageCtx, cfg: { shortcut: str
     const refreshEntities = () => Promise.all(sources().map((p) => p.entities!.directory!((name, ...args) => sitePatch.call(p.id, name, args))
         .catch((e) => { tweak.log(`[tangiray] plugin "${p.id}" couldn't read the page's entities`, String(e)); return { ids: {} as Record<string, Entity> }; })))
         .then((found) => {
-            const prev = Object.fromEntries(Object.entries(pageState.directory.ids).map(([k, e]) => [k, e.current ? { ...e, current: undefined } : e]));
+            const prev = Object.fromEntries(Object.entries(pageEntities.directory.ids).map(([k, e]) => [k, e.current ? { ...e, current: undefined } : e]));
             const ids = Object.assign(prev, ...found.map((d) => d.ids));
             const keys = Object.keys(ids);
             if (keys.length > MAX_RESPONSE_ENTITIES) for (const k of keys.slice(0, keys.length - MAX_RESPONSE_ENTITIES)) delete ids[k];
-            pageState.directory = { ids };
+            pageEntities.directory = { ids };
         });
     if (sources().length) void refreshEntities();
     ctx.signal.addEventListener("abort", subscribe(palette, () => {
